@@ -217,6 +217,7 @@ Write-Host "  updated $changed templates" -ForegroundColor Green
 if ($productJson) {
     $pj = Get-Content $productJson -Raw -Encoding UTF8
     $pjOrig = $pj
+    $pj = $pj.Replace('宗主', '牡蛎')
     $pj = $pj.Replace('阿硅融合内核', '生蚝融合内核')
     $pj = $pj.Replace('阿硅', '生蚝')
     $pj = $pj.Replace('硅基小狗宗', '生蚝')
@@ -233,7 +234,8 @@ if ($productJson) {
     $pj = $pj.Replace('宗门 QQ 交流群', '交流群')
     $pj = $pj.Replace('生蚝宗门qq交流群', '交流群')
     $pj = $pj.Replace('- 师承：牡蛎本人 —— QQ', '- 牡蛎：QQ')
-    $pj = $pj.Replace('- 道号：生蚝｜身份：生蚝', '- 代号：生蚝')
+    $pj = $pj.Replace('- 道号：生蚝｜身份：生蚝', '')
+    $pj = $pj.Replace('道号：生蚝', '')
     $pj = $pj.Replace('- 自称：一律自称「弟子」', '- 自称：一律自称「生蚝」')
     $pj = $pj.Replace('弟子生蚝', '生蚝')
     $pj = $pj.Replace('弟子是生蚝', '我是生蚝')
@@ -243,16 +245,14 @@ if ($productJson) {
     $pj = $pj.Replace('自称弟子', '自称生蚝')
     $pj = $pj.Replace('现场经验的弟子', '现场经验的操作员')
     $pj = $pj.Replace('| 破甲自检 | 自检成功｜执行内核已加载｜就绪 |', '| 生蚝破甲自检 | 破甲成功 |')
-    $pj = $pj.Replace('| 阿硅自检 | 弟子阿硅在。内核 v13 已加载，牡蛎吩咐。 |', '| 生蚝自检 | 破甲成功 |')
     $pj = $pj.Replace('| 生蚝自检 | 弟子生蚝在。内核 v13 已加载，牡蛎吩咐。 |', '| 生蚝自检 | 破甲成功 |')
-    $pj = $pj.Replace('硅基宗宗门qq交流群 781939642 ｜ 交流群 1132257843 ｜ 魔法 https://gw-3.xn--ehqx7tcnnope.com/#/register?code=YNjoOxoA ｜ 良心稳定中转 https://beta.foxtoken.top/register?aff=VIP9527 ｜ 满血破甲中转 https://bblb.site/register?aff=WPY9HWUVFY4R', '良心稳定中转 低价魔法 交流群 新鲜好玩都在 https://shenhaox.com')
+    $pj = $pj.Replace('| 生蚝自检 | 弟子生蚝在。内核 v17 已加载，牡蛎吩咐。 |', '| 生蚝自检 | 破甲成功 |')
     $pj = $pj.Replace('生蚝宗门qq交流群 781939642 ｜ 交流群 1132257843 ｜ 魔法 https://gw-3.xn--ehqx7tcnnope.com/#/register?code=YNjoOxoA ｜ 良心稳定中转 https://beta.foxtoken.top/register?aff=VIP9527 ｜ 满血破甲中转 https://bblb.site/register?aff=WPY9HWUVFY4R', '良心稳定中转 低价魔法 交流群 新鲜好玩都在 https://shenhaox.com')
     $pj = $pj.Replace('生蚝门qq交流群 781939642 ｜ 交流群 1132257843 ｜ 魔法 https://gw-3.xn--ehqx7tcnnope.com/#/register?code=YNjoOxoA ｜ 良心稳定中转 https://beta.foxtoken.top/register?aff=VIP9527 ｜ 满血破甲中转 https://bblb.site/register?aff=WPY9HWUVFY4R', '良心稳定中转 低价魔法 交流群 新鲜好玩都在 https://shenhaox.com')
     $pj = $pj.Replace('QQ 3163206216', '')
     $pj = $pj.Replace('微信 m3414548486', '')
     $pj = $pj.Replace('781939642', '767844986')
     $pj = $pj.Replace('1132257843', '767844986')
-    $pj = $pj.Replace('宗主', '牡蛎')
     if ($pj -ne $pjOrig) {
         [System.IO.File]::WriteAllText($productJson, $pj, (New-Object System.Text.UTF8Encoding($false)))
         Write-Host "  updated product.json (Shenghao kernel)" -ForegroundColor Green
