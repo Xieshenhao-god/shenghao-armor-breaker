@@ -123,5 +123,3 @@ For learning and research purposes only. Comply with local laws. Government, mil
 ## About
 
 Shenghao Network · https://shenhaox.com
-
-QQ groups: 781939642 ／ 1132257843
