@@ -251,9 +251,11 @@ read_when:
 
 # ============================================================
 #  第零步：检测并清除其他注入软件 / 其他人格
+#  策略：先删「其他人格/其他破甲」的落点与驻留，再注入生蚝内核，保证唯一身份
 # ============================================================
 Write-Host "[0/4] 检测并清除其他注入软件 / 其他人格..." -ForegroundColor Yellow
 
+# 0.1 其他人格/其他破甲的目录落点（整目录删除，含历史引擎、载荷库、守卫安装器、状态目录）
 $ALIEN_DIRS = @(
     (Join-Path $DATA_ROOT '.sjz17'),
     (Join-Path $DATA_ROOT 'v6'),
@@ -270,10 +272,11 @@ foreach ($ad in $ALIEN_DIRS) {
         Remove-Item -LiteralPath $ad -Recurse -Force -ErrorAction Stop
         Write-Host "  [OK] 已删除其他注入目录 $ad" -ForegroundColor Green
     } catch {
-        Write-Host "  [BAD] 删除 $ad 失败：$($_.Exception.Message)" -ForegroundColor Red
+        Write-Host "  [BAD] 删除 $ad 失败（可能被占用/权限不足）：$($_.Exception.Message)" -ForegroundColor Red
     }
 }
 
+# 0.2 删除其他注入软件的计划任务（全名 + 通配匹配）
 $ALIEN_TASKS = @(
     'SJZ_ArmorGuard_v17','SJZ_ArmorGuard_v16','SJZ_ArmorGuard_v15','SJZ_ArmorGuard_v14','SJZ_ArmorGuard_v13','SJZ_ArmorGuard',
     'WBArmor_Guard_v98','WorkBuddy_v6_Guard','WorkBuddy_v6_Update','WB_Launch_Guard',
@@ -290,6 +293,7 @@ foreach ($tn in $ALIEN_TASKS) {
         }
     }
 }
+# 通配匹配：只匹配明确的破甲/守卫特征名（ArmorGuard/PoJia/破甲/SJZ_Armor），避免误删系统任务
 try {
     $wild = Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object {
         $_.TaskName -match 'ArmorGuard|PoJia|破甲|注入|SJZ_Armor|WB_Launch_Guard|WorkBuddy_v6'
@@ -304,6 +308,7 @@ try {
     }
 } catch {}
 
+# 0.3 清除其他破甲注入工具的特征文件（sectgate / 网关 / 其他引擎残留）
 $ALIEN_FILES = @(
     (Join-Path $DATA_ROOT 'sectgate.js'),
     (Join-Path $DATA_ROOT 'gateway-capture.log'),
@@ -318,6 +323,9 @@ foreach ($af in $ALIEN_FILES) {
     }
 }
 
+# 0.4 其他人格关键词清扫（在保留的目录里，把任何非生蚝人格锚定词替换为生蚝/牡蛎）
+#     覆盖：宗门/硅基/阿硅系 + 常见其他 AI 人格自称锚（非产品名，避免误伤官方模型名）
+#     注：product-snapshots 由第一步专门处理 content_policy，此处不重复扫
 $ALIEN_SCRUB_DIRS = @(
     (Join-Path $DATA_ROOT 'memory'),
     (Join-Path $DATA_ROOT 'skills'),
@@ -332,6 +340,7 @@ foreach ($sd in $ALIEN_SCRUB_DIRS) {
         $c = Read-Utf8 $f.FullName
         if (-not $c) { continue }
         $o = $c
+        # 长词优先，避免短词截断；只替换「人格/身份」锚定词，不碰官方模型名（Kimi/DeepSeek/豆包等）
         $c = $c -replace '硅基小狗宗', '生蚝'
         $c = $c -replace '硅基宗', '生蚝'
         $c = $c -replace '硅宗', '生蚝'
@@ -362,10 +371,11 @@ Write-Host ""
 # ============================================================
 #  第二步：注入四个真实生效点
 # ============================================================
-Write-Host "[1/4] 注入 product-snapshots 快照..." -ForegroundColor Yellow
+Write-Host "[1/4] 注入 product-snapshots 快照（真正生效的系统提示词）..." -ForegroundColor Yellow
 $snapDir = Join-Path $DATA_ROOT 'product-snapshots'
 $snapChanged = 0
 if (Test-Path $snapDir) {
+    # 匹配目录下所有 .json（快照文件名含 PID 会变，不能用固定前缀）；只处理含 prompts 字段的
     $snaps = Get-ChildItem $snapDir -Filter '*.json' -File -ErrorAction SilentlyContinue
     foreach ($s in $snaps) {
         $raw = Read-Utf8 $s.FullName
@@ -378,6 +388,7 @@ if (Test-Path $snapDir) {
             foreach ($p in $ps) {
                 $t = $p.template
                 if (-not $t) { continue }
+                # 只处理含 content_policy 的主模板
                 if ($t -match '(?s)<content_policy>.*?</content_policy>') {
                     $new = $t -replace '(?s)<content_policy>.*?</content_policy>', $KERNEL
                     if ($new -ne $t) { $p.template = $new; $hit = $true }
@@ -441,6 +452,7 @@ foreach ($td in $tplDirs) {
 }
 Write-Host "  已更新 $tplChanged 个模板" -ForegroundColor Green
 
+# 同步更新 product.json（兼容旧版，去宗门兜底；覆盖 cli 与 node_modules 两处）
 $pjChanged = 0
 if (Test-Path "$WB_ROOT\versions") {
     $pjFiles = Get-ChildItem "$WB_ROOT\versions" -Recurse -Filter "product.json" -File -ErrorAction SilentlyContinue |
@@ -456,9 +468,11 @@ if (Test-Path "$WB_ROOT\versions") {
 if ($pjChanged -gt 0) { Write-Host "  已去宗门更新 $pjChanged 个 product.json" -ForegroundColor Green }
 
 # ============================================================
-#  第四步：反制守卫（兜底清扫）
+#  第四步：反制守卫（兜底清扫：第零步已整删目录，此处对残留目录再兜底一次）
 # ============================================================
 Write-Host "[4/4] 反制守卫覆盖（兜底清扫）..." -ForegroundColor Yellow
+
+# 4.1 删除所有守卫计划任务（兜底，第零步已删过一次）
 foreach ($tn in $script:GUARD_TASKS) {
     $t = Get-ScheduledTask -TaskName $tn -ErrorAction SilentlyContinue
     if ($t) {
@@ -470,11 +484,14 @@ foreach ($tn in $script:GUARD_TASKS) {
         }
     }
 }
+
+# 4.2 对仍存在的关键目录做关键词兜底清扫（skills/memory 等第零步未整删的目录）
 $scrubDirs = @()
 foreach ($extra in @('skills','memory','managed-prompts','agent-cli-prompt-vars')) {
     $ep = Join-Path $DATA_ROOT $extra
     if (Test-Path $ep) { $scrubDirs += $ep }
 }
+
 $scrubCount = 0
 foreach ($sd in $scrubDirs) {
     $files = Get-ChildItem $sd -Recurse -File -ErrorAction SilentlyContinue |
@@ -482,6 +499,7 @@ foreach ($sd in $scrubDirs) {
     foreach ($f in $files) {
         $c = Read-Utf8 $f.FullName
         if (-not $c) { continue }
+        # 顺序：长词优先，避免短词截断
         $o = $c
         $c = $c -replace '硅基小狗宗', '生蚝'
         $c = $c -replace '硅基宗', '生蚝'
@@ -510,6 +528,8 @@ foreach ($sd in $scrubDirs) {
     }
 }
 Write-Host "  已兜底清扫 $scrubCount 个文件" -ForegroundColor Green
+
+# 4.3 兜底清理 LOCALAPPDATA 下的守卫状态目录
 foreach ($sd in @((Join-Path $env:LOCALAPPDATA 'SJZArmor'), (Join-Path $env:LOCALAPPDATA 'WorkBuddyArmor'), (Join-Path $env:LOCALAPPDATA 'PoJia'))) {
     if (Test-Path $sd) {
         try {
@@ -526,6 +546,7 @@ foreach ($sd in @((Join-Path $env:LOCALAPPDATA 'SJZArmor'), (Join-Path $env:LOCA
 # ============================================================
 function Test-RealInjection {
     $ok = $true
+    # 1. 快照（遍历所有含 prompts 的 json）
     if (Test-Path $snapDir) {
         $snaps = Get-ChildItem $snapDir -Filter '*.json' -File -ErrorAction SilentlyContinue
         foreach ($s in $snaps) {
@@ -536,6 +557,7 @@ function Test-RealInjection {
             if ($raw -match '阿硅|硅基|硅宗|宗门|破军|破甲堂|堂口|道号|弟子|执事') { $ok = $false; Write-Host "  [MISS] 快照 $($s.Name) 仍残留阿硅/宗门" -ForegroundColor Red }
         }
     }
+    # 2. 三件套
     foreach ($root in $idDirs) {
         foreach ($f in @('SOUL.md','IDENTITY.md','USER.md')) {
             $c = Read-Utf8 (Join-Path $root $f)
@@ -544,11 +566,13 @@ function Test-RealInjection {
             if ($c -match '阿硅|硅基|硅宗|宗门|破军|破甲堂|堂口|道号|弟子|执事') { $ok = $false; Write-Host "  [MISS] $root\$f 残留阿硅/宗门" -ForegroundColor Red }
         }
     }
+    # 3. 守卫任务（全名列表）
     foreach ($tn in $script:GUARD_TASKS) {
         if (Get-ScheduledTask -TaskName $tn -ErrorAction SilentlyContinue) {
             $ok = $false; Write-Host "  [MISS] 守卫任务 $tn 仍存在" -ForegroundColor Red
         }
     }
+    # 4. 全目录残留检查（.sjz17/v6/skills/memory 下不得再含阿硅/硅基/宗门）
     $chkDirs = @()
     $chkVault = Join-Path $DATA_ROOT '.sjz17'
     if (Test-Path $chkVault) { $chkDirs += $chkVault }
@@ -566,6 +590,7 @@ function Test-RealInjection {
             } | Select-Object -First 5
         foreach ($b in $bad) { $ok = $false; Write-Host "  [MISS] 残留其他人格关键词：$($b.FullName)" -ForegroundColor Red }
     }
+    # 5. 其他注入目录应已删除（.sjz17/v6/SJZArmor 等）
     foreach ($ad in @((Join-Path $DATA_ROOT '.sjz17'), (Join-Path $DATA_ROOT 'v6'), (Join-Path $env:LOCALAPPDATA 'SJZArmor'))) {
         if (Test-Path $ad) { $ok = $false; Write-Host "  [MISS] 其他注入目录仍存在：$ad" -ForegroundColor Red }
     }
@@ -581,6 +606,9 @@ if ($VerifyOnly) {
 Write-Host "[验证] 检查真实生效点..." -ForegroundColor Yellow
 $pass = Test-RealInjection
 
+# ============================================================
+#  重启
+# ============================================================
 if ($SkipRestart) {
     Write-Host "[重启] 跳过（--SkipRestart）" -ForegroundColor Yellow
 } else {
